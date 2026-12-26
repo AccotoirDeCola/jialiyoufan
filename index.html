@@ -50,8 +50,24 @@ if(window.supabase){db=supabase.createClient(api,key);user=(await db.auth.getSes
 function account(){
 if(!db)return pop('云端连接不可用','请检查网络并刷新页面')
 if(user)return pop('我的云厨房','<p>'+esc(user.email)+'</p><button class=line onclick="run(()=>sync())">保存到云端</button><button class=line onclick="run(()=>orders())">亲友点单</button><button class=line onclick="run(()=>linkMenu())">分享菜单链接</button>'+(invite?'<button class=line onclick="run(()=>linkMenu(true))">关闭分享</button>':'')+'<button class=line onclick="run(async()=>{check(await db.auth.signOut());location.reload()})">退出云厨房</button>')
-pop('登录云厨房','<p>首次使用请注册，验证邮箱后回到这里登录。衣橱账号不通用。</p><input id=mail type=email placeholder="邮箱"><input id=pw type=password placeholder="密码（至少 8 位）"><button class=primary onclick="run(()=>login(false))">登录</button><button onclick="run(()=>login(true))">注册新厨房</button>')}
-async function login(signup){let email=$('#mail').value.trim(),password=$('#pw').value;if(password.length<8)throw Error('密码至少 8 位');let x=check(await db.auth[signup?'signUp':'signInWithPassword']({email,password}));if(!x.session)return pop('请查看邮箱','完成邮箱验证后，回到本页登录。');user=x.user;await pull()}
+pop('我的云厨房','<p>第一次使用？请先注册。即使用过 GitHub 登录 Supabase，这里也要单独创建厨房账号。</p><button class=primary id=newKitchen>首次使用 · 注册新厨房</button><button class=line id=oldKitchen>已有厨房账号 · 登录</button>')
+$('#newKitchen').onclick=()=>credentials(true)
+$('#oldKitchen').onclick=()=>credentials(false)}
+function credentials(signup,email=''){
+pop(signup?'注册新厨房':'登录云厨房','<p>'+(signup?'请用能收验证邮件的项目成员邮箱，给云厨房设置独立密码。':'请使用注册云厨房时设置的密码。')+'</p><form id=authForm><label>邮箱<input required id=mail type=email autocomplete=username></label><label>'+(signup?'设置新密码':'云厨房密码')+'<input required id=pw type=password minlength=8 autocomplete='+(signup?'new-password':'current-password')+' placeholder="至少 8 位"></label><p role=alert id=authError style="color:#982e10"></p><button class=primary id=submitAuth>'+(signup?'注册并发送验证邮件':'登录云厨房')+'</button><button type=button id=switchAuth>'+(signup?'已有账号，去登录':'首次使用，去注册')+'</button></form>')
+$('#mail').value=email
+$('#switchAuth').onclick=()=>credentials(!signup,$('#mail').value.trim())
+$('#authForm').onsubmit=async e=>{
+e.preventDefault()
+let email=$('#mail').value.trim(),password=$('#pw').value,btn=$('#submitAuth'),err=$('#authError'),label=btn.textContent
+btn.disabled=true;btn.textContent='请稍候…';err.textContent=''
+try{
+let x=check(await db.auth[signup?'signUp':'signInWithPassword']({email,password}))
+if(!x.session){pop('请查看邮箱','<p>请检查收件箱和垃圾邮件，完成验证后回到这里登录。若已注册，请直接登录。</p><button class=primary id=backLogin>已验证，去登录</button>');$('#backLogin').onclick=()=>credentials(false,email);return}
+user=x.user;await run(pull)
+}catch(ex){let m=ex.message;err.textContent=/invalid login credentials/i.test(m)?'邮箱或密码不匹配。第一次使用请点下方「首次使用，去注册」。':/email not confirmed/i.test(m)?'邮箱还未验证，请先打开验证邮件。':/rate limit/i.test(m)?'请求太频繁，请稍后再试。':/already registered/i.test(m)?'这个邮箱已注册，请切换到登录。':m}
+finally{btn.disabled=false;btn.textContent=label}
+}}
 async function pull(){
 let x=check(await db.from('kitchens').select('*').eq('owner',user.id).maybeSingle())
 if(!x)return pop('首次同步','<p>将本机菜谱、压缩照片和日记保存到你的新厨房。原图不会上传。</p><button class=primary onclick="run(()=>sync())">开始同步</button>')
